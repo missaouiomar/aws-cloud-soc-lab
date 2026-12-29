@@ -1,0 +1,126 @@
+# Cloud SOC lab
+
+**Student:** Omar Missaoui
+
+This folder recreates the whole project in an AWS account: the network, six machines, Wazuh, its agent, Shuffle, the connection between them and the demonstration attacks. One command does everything.
+
+The full report, with the architecture diagram, the test results and the screenshots, is in [docs/cloud-soc-lab-report.pdf](docs/cloud-soc-lab-report.pdf).
+
+## What is created
+
+| Site | Machine | Role |
+| --- | --- | --- |
+| SOC (10.1.0.0/16) | fw-soc | Firewall and IPsec tunnel |
+| SOC | wazuh (10.1.2.10) | Detection and dashboard |
+| SOC | shuffle (10.1.2.20) | Automated handling of alerts |
+| Victim (10.2.0.0/16) | fw-victim | Firewall and IPsec tunnel |
+| Victim | victim (10.2.2.10) | Monitored machine |
+| Victim | attacker | Source of the attacks |
+
+Terraform creates 53 resources. The files in the `scripts` folder then configure the machines over SSH.
+
+In the report screenshots, some names are in French: `victime` is `victim`, and `attacker-ia` is `attacker`.
+
+## Before you start
+
+1. **A computer with macOS or Linux.** On Windows, use [WSL](https://learn.microsoft.com/en-us/windows/wsl/install) with Ubuntu and run the commands in its terminal.
+2. **[Terraform](https://developer.hashicorp.com/terraform/install)** 1.5 or newer.
+3. **[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)** version 2.
+4. **AWS credentials** that can manage EC2 and VPC:
+   - normal AWS account: run `aws configure`;
+   - AWS Academy: open "AWS Details", then copy the "AWS CLI" block into `~/.aws/credentials`.
+5. **About 3 GB of free disk space**, because Terraform downloads a large AWS provider.
+
+An AWS account limited to the free plan may refuse the `t2.medium` machines. The region also needs 8 vCPUs, 3 Elastic IP addresses and 2 VPCs available.
+
+## Run the project
+
+In a terminal opened in this folder:
+
+```
+bash lab.sh check
+bash lab.sh all
+```
+
+The first command checks the tools and creates nothing. The second one shows the plan, asks you to answer `yes`, then works alone for about 25 minutes. Allow more time on a slow connection. The computer must stay on and connected.
+
+If a step fails, fix the cause and run `bash lab.sh all` again. What is already done is kept.
+
+## Expected result
+
+At the end, the command shows the alerts it found, with their times:
+
+```
+OK       rule 31103   SQL injection
+OK       rule 31151   web page discovery
+OK       rule 550     change to a monitored file
+OK       rule 5902    new account
+OK       rule 5712    SSH brute force
+OK       rule 651     automatic block of the attacker
+```
+
+It also lists the runs received by Shuffle. The port scan has no alert of its own. Its few web errors can add to those of the web attack and raise rule 31151 a second time. This is a known limit, explained in the report.
+
+## See the interfaces
+
+```
+bash lab.sh open
+```
+
+The command shows the passwords and stays open. In the meantime:
+
+- Wazuh: https://localhost:8443 (self-signed certificate, so the browser warning is normal)
+- Shuffle: http://localhost:3001 (workflow "Wazuh alerts")
+
+To run the attacks again: `bash lab.sh demo`. After the SSH brute force, the attacker is blocked for 5 minutes, so wait until the block ends.
+
+## Cost and deletion
+
+The lab costs about $0.20 per hour, or $4 to $5 per day. This is an estimate for us-east-1, to be checked with the [AWS calculator](https://calculator.aws/). **It is billed as long as it exists.** To delete everything:
+
+```
+bash lab.sh destroy
+```
+
+Keep this folder until then: it contains the Terraform state, which is needed for the deletion. With AWS Academy, run this command before the session ends.
+
+## Optional settings
+
+Put them before the command, for example `REGION=eu-west-3 bash lab.sh all`:
+
+| Setting | Default |
+| --- | --- |
+| `REGION` | `us-east-1` |
+| `SMALL_TYPE` (firewalls, victim, attacker) | `t2.micro` |
+| `WAZUH_TYPE` and `WAZUH_DISK` | `t2.medium` and `35` GB |
+| `SHUFFLE_TYPE` | `t2.medium` |
+| `ADMIN_CIDR` (address allowed for SSH) | your current public IP address |
+
+If the account has no size limit, `WAZUH_TYPE=t2.large WAZUH_DISK=50` makes Wazuh faster.
+
+## Troubleshooting
+
+| Message | Solution |
+| --- | --- |
+| AWS credentials are missing or expired | Run `aws configure` again, or copy those of the Academy session again |
+| "no space left on device" | Free about 3 GB on the disk, then run the same command again |
+| `VcpuLimitExceeded` | Ask for more vCPUs in "Service Quotas", or change region |
+| Cannot reach a machine | Your public IP address may have changed: `bash lab.sh deploy` |
+| Another copy of this lab already exists | Delete it from the folder that created it, with `bash lab.sh destroy` or `terraform destroy` |
+| An installation failed | Read the `install-*.log` file, then run `bash lab.sh install` |
+| The lab disappeared after an Academy session | `bash lab.sh all` creates it again |
+
+## What was tested
+
+- **On AWS Academy, on December 24, 2026, from a Mac, with the default settings:**
+  - `bash lab.sh all` created the 53 resources, installed everything and ran the attacks in less than 25 minutes. The six expected alerts were found and Shuffle received its runs.
+  - `bash lab.sh destroy` deleted the 53 resources.
+- **Changed between these two runs, in `lab.sh` only:** a warning when the disk is almost full, the full Terraform message if `terraform init` fails, the displayed durations, and a correction of the AWS account check, which refused `destroy` and a second `all` by mistake. The `all` command was run again after these changes only with a simulated AWS.
+- **Not tested yet:** a normal AWS account, another region, and Windows with WSL.
+
+## Security
+
+- SSH is open only to the IP address of the person who runs the project.
+- The SSH key, the tunnel key and the passwords are created during the installation. None of them is in this folder.
+- The attacks only target the lab's `victim` machine.
+- Afterwards, the `terraform` folder contains the state of the lab: do not publish it.
