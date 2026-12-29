@@ -37,4 +37,7 @@ if ! /var/ossec/bin/wazuh-analysisd -t; then
 fi
 systemctl restart wazuh-manager
 sleep 5
-pgrep -f wazuh-integratord >/dev/null && echo "Integration active." || { echo "wazuh-integratord is not running: see /var/ossec/logs/ossec.log"; exit 1; }
+if ! pgrep -f wazuh-integratord >/dev/null; then
+  echo "wazuh-integratord is not running: see /var/ossec/logs/ossec.log"; exit 1
+fi
+echo "Integration active."

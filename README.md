@@ -1,6 +1,6 @@
 # Cloud SOC lab on AWS
 
-![AWS](https://img.shields.io/badge/Cloud-AWS-orange) ![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC) ![Wazuh](https://img.shields.io/badge/SIEM-Wazuh%204.14-blue) ![Shuffle](https://img.shields.io/badge/SOAR-Shuffle%202.3-ff6600) ![IPsec](https://img.shields.io/badge/VPN-IPsec%20IKEv2-green)
+[![Checks](https://github.com/missaouiomar/aws-cloud-soc-lab/actions/workflows/checks.yml/badge.svg)](https://github.com/missaouiomar/aws-cloud-soc-lab/actions/workflows/checks.yml) ![AWS](https://img.shields.io/badge/Cloud-AWS-orange) ![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC) ![Wazuh](https://img.shields.io/badge/SIEM-Wazuh%204.14-blue) ![Shuffle](https://img.shields.io/badge/SOAR-Shuffle%202.3-ff6600) ![IPsec](https://img.shields.io/badge/VPN-IPsec%20IKEv2-green)
 
 A small Security Operations Center that one command builds, attacks and checks. Wazuh monitors a target machine through an IPsec tunnel, sends serious alerts to Shuffle, and blocks an SSH brute force automatically.
 
@@ -194,4 +194,7 @@ If the account has no size limit, `WAZUH_TYPE=t2.large WAZUH_DISK=50` makes Wazu
 - **Enable vulnerability detection:** it is off because of the small Wazuh disk. `WAZUH_DISK=50` turns it on, if the AWS account accepts this size.
 - **Protect the Terraform state:** store it in an encrypted S3 bucket with locking, instead of a local file.
 - **Replace the self-signed certificate** of the Wazuh dashboard.
-- **Add continuous integration:** run `terraform validate`, `tflint` and `shellcheck` on every change.
+
+## License
+
+[MIT](LICENSE)
