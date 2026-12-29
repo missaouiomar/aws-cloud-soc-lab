@@ -42,6 +42,10 @@ if ! grep -q 'SOC-LAB' "$conf"; then
     <log_format>apache</log_format>
     <location>/var/log/httpd/access_log</location>
   </localfile>
+  <localfile>
+    <log_format>json</log_format>
+    <location>/var/log/suricata/eve.json</location>
+  </localfile>
 </ossec_config>
 CONF
 fi

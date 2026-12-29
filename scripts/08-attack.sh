@@ -17,7 +17,8 @@ case "$1" in
     done ;;
   scan)
     command -v nmap >/dev/null || dnf install -y -q nmap
-    nmap -sV -Pn -p 22,80,443,3306,8080 "$TARGET" ;;
+    # 100 ports: Suricata raises its alert from 15 connection attempts in 5 seconds.
+    nmap -sV -Pn --top-ports 100 "$TARGET" ;;
   web)
     # Rule 31103 (SQL injection), then 31151 (burst of 404 errors).
     curl -s -o /dev/null -m 5 -w 'SQL injection: HTTP %{http_code}\n' "http://$TARGET/product.php?id=1+union+select+null,null"

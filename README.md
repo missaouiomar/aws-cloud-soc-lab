@@ -113,13 +113,14 @@ At the end, the command shows the alerts it found, with their times:
 ```
 OK       rule 31103   SQL injection
 OK       rule 31151   web page discovery
+OK       rule 100100  port scan, seen by Suricata
 OK       rule 550     change to a monitored file
 OK       rule 5902    new account
 OK       rule 5712    SSH brute force
 OK       rule 651     automatic block of the attacker
 ```
 
-It also lists the runs received by Shuffle. The port scan has no alert of its own. Its few web errors can add to those of the web attack and raise rule 31151 a second time. This is a known limit, explained in the report.
+It also lists the runs received by Shuffle. The scan also causes a few web errors, which can add to those of the web attack and raise rule 31151 a second time.
 
 ## See the interfaces
 
@@ -154,9 +155,20 @@ Put them before the command, for example `REGION=eu-west-3 bash lab.sh all`:
 | `SMALL_TYPE` (firewalls, victim, attacker) | `t2.micro` |
 | `WAZUH_TYPE` and `WAZUH_DISK` | `t2.medium` and `35` GB |
 | `SHUFFLE_TYPE` | `t2.medium` |
+| `NOTIFY_URL` (see below) | none |
 | `ADMIN_CIDR` (address allowed for SSH) | your current public IP address |
 
 If the account has no size limit, `WAZUH_TYPE=t2.large WAZUH_DISK=50` makes Wazuh faster.
+
+### Receive a message for serious alerts
+
+Set `NOTIFY_URL` to a Discord webhook, a Slack webhook or an [ntfy](https://ntfy.sh/) topic:
+
+```
+NOTIFY_URL=https://ntfy.sh/your-secret-topic bash lab.sh all
+```
+
+Shuffle then sends a message for each Wazuh alert of level 10 or higher: port scan, web page discovery and SSH brute force. A test message is sent during the installation. This address works like a password: anyone who has it can send messages, or read them on ntfy, so do not publish it.
 
 ## Troubleshooting
 
@@ -187,8 +199,8 @@ If the account has no size limit, `WAZUH_TYPE=t2.large WAZUH_DISK=50` makes Wazu
 
 ## Possible improvements
 
-- **Detect port scans:** add a network sensor such as Suricata, or route the attacker's traffic through `fw-victim`. Today both machines are in the same VPC, so the traffic goes directly to the victim.
-- **Act from Shuffle:** the workflow only displays alerts. It could send a notification, open a ticket or look up the reputation of an address.
+- **Filter the attacks:** route the attacker's traffic through `fw-victim`. Today both machines are in the same VPC, so the traffic goes directly to the victim.
+- **Enrich the alerts in Shuffle:** look up the reputation of an address, or open a ticket.
 - **Reduce the noise:** 103 of the 110 alerts of level 7 or higher came from the CIS configuration assessment. Harden the victim, or tune these rules.
 - **Fix the tunnel for large packets:** fragmented packets do not pass. The Wazuh agent is not affected. A capture on both firewalls would help find the cause.
 - **Enable vulnerability detection:** it is off because of the small Wazuh disk. `WAZUH_DISK=50` turns it on, if the AWS account accepts this size.

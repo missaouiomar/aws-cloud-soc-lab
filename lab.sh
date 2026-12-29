@@ -20,6 +20,8 @@ SMALL_TYPE="${SMALL_TYPE:-t2.micro}"
 WAZUH_TYPE="${WAZUH_TYPE:-t2.medium}"
 WAZUH_DISK="${WAZUH_DISK:-35}"
 SHUFFLE_TYPE="${SHUFFLE_TYPE:-t2.medium}"
+# Optional: Discord, Slack or ntfy address that receives a message for each alert of level 10 or higher.
+NOTIFY_URL="${NOTIFY_URL:-}"
 
 fail()  { echo "ERROR: $*" >&2; exit 1; }
 title() { echo; echo "===== $*"; }
@@ -73,6 +75,10 @@ choose_zone() {
 
 set_var() { sed "s#^$1 *=.*#$1 = $2#" "$VARS" > "$VARS.tmp" && mv "$VARS.tmp" "$VARS"; }
 get_var() { sed -nE "s/^$1 *= *\"?([^\"]*)\"?\$/\1/p" "$VARS" 2>/dev/null || true; }
+
+check_notify_url() {
+  [ -z "$NOTIFY_URL" ] || [[ "$NOTIFY_URL" =~ ^https://[A-Za-z0-9._~/?=\&%:-]+$ ]] || fail "NOTIFY_URL must be an https:// address"
+}
 
 write_settings() {
   local ip="$ADMIN_CIDR" zone r
@@ -238,8 +244,9 @@ install() {
   wait "$pid_w" || rw=$?
   tail -n 6 "$HERE/install-wazuh.log"
   if [ "$rw" -eq 0 ]; then
-    title "Agent on victim"
-    ra=0; run_on victim 04-install-agent.sh 10.1.2.10 > "$HERE/install-agent.log" 2>&1 || ra=1
+    title "Suricata and agent on victim"
+    ra=0
+    { run_on victim 14-install-suricata.sh && run_on victim 04-install-agent.sh 10.1.2.10; } > "$HERE/install-agent.log" 2>&1 || ra=1
     tail -n 2 "$HERE/install-agent.log"
   fi
   wait "$pid_s" || rs=$?
@@ -247,9 +254,15 @@ install() {
   tail -n 7 "$HERE/install-shuffle.log"
   [ $((rw + ra + rs)) -eq 0 ] || fail "an installation failed (see the install-*.log files). Run again: bash lab.sh install"
   title "Shuffle workflow and connection with Wazuh"
+  if [ -n "$NOTIFY_URL" ]; then
+    # Sent on standard input: the address is a secret and must not appear in "ps".
+    printf '%s\n' "$NOTIFY_URL" | ssh -F "$SSH_CONF" shuffle "sudo sh -c 'umask 077; cat > /opt/shuffle/notify_url'"
+  fi
   out="$(run_on shuffle 06-create-shuffle-workflow.py)" || { echo "$out"; fail "the Shuffle workflow was not created"; }
   echo "$out"
-  run_on wazuh 07-connect-wazuh-shuffle.sh "$(tail -n 1 <<< "$out")"
+  # Two webhooks when notifications are on, so the split into words is wanted.
+  # shellcheck disable=SC2046
+  run_on wazuh 07-connect-wazuh-shuffle.sh $(tail -n 1 <<< "$out")
 }
 
 demo() {
@@ -259,7 +272,7 @@ demo() {
   run_on victim 11-wait-agent.sh
   start="$(ssh -n -F "$SSH_CONF" wazuh "date -u +%Y-%m-%dT%H:%M:%S")"
   title "1. SQL injection and web page discovery"; run_on attacker 08-attack.sh web
-  title "2. Port scan (no alert expected)";        run_on attacker 08-attack.sh scan
+  title "2. Port scan";                             run_on attacker 08-attack.sh scan
   title "3. Change to a monitored file";           run_on victim 09-intrusion.sh file
   title "4. New account";                          run_on victim 09-intrusion.sh account
   title "5. SSH brute force, then block";          run_on attacker 08-attack.sh ssh
@@ -303,6 +316,7 @@ HELP
 }
 
 command="${1:-help}"; [ $# -gt 0 ] && shift
+check_notify_url
 
 case "$command" in
   help|-h|--help) usage ;;

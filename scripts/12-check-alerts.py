@@ -9,6 +9,7 @@ import sys
 EXPECTED = [
     ("31103", "SQL injection"),
     ("31151", "web page discovery"),
+    ("100100", "port scan, seen by Suricata"),
     ("550", "change to a monitored file"),
     ("5902", "new account"),
     ("5712", "SSH brute force"),
