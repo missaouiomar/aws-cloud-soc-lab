@@ -1,12 +1,40 @@
-# Cloud SOC lab
+# Cloud SOC lab on AWS
 
-**Student:** Omar Missaoui
+![AWS](https://img.shields.io/badge/Cloud-AWS-orange) ![Terraform](https://img.shields.io/badge/IaC-Terraform-7B42BC) ![Wazuh](https://img.shields.io/badge/SIEM-Wazuh%204.14-blue) ![Shuffle](https://img.shields.io/badge/SOAR-Shuffle%202.3-ff6600) ![IPsec](https://img.shields.io/badge/VPN-IPsec%20IKEv2-green)
 
-This folder recreates the whole project in an AWS account: the network, six machines, Wazuh, its agent, Shuffle, the connection between them and the demonstration attacks. One command does everything.
+A small Security Operations Center that one command builds, attacks and checks. Wazuh monitors a target machine through an IPsec tunnel, sends serious alerts to Shuffle, and blocks an SSH brute force automatically.
 
-The full report, with the architecture diagram, the test results and the screenshots, is in [docs/cloud-soc-lab-report.pdf](docs/cloud-soc-lab-report.pdf).
+**Author:** Omar Missaoui, Master's student in Network Services and Security, ISITCom, Tunisia
 
-## What is created
+**[Read the full report (PDF, 11 pages)](docs/cloud-soc-lab-report.pdf)**
+
+## Highlights
+
+- **Infrastructure as code:** 53 AWS resources in Terraform, including 2 VPCs, 6 EC2 machines and 5 security groups.
+- **Secure network:** two Linux firewalls with nftables, NAT and an IPsec IKEv2 tunnel. The Wazuh, Shuffle and victim machines have no public address.
+- **Detection and response:** Wazuh detected five of the six attack scenarios, within about 3 seconds. The attacker is blocked for 5 minutes after an SSH brute force.
+- **Automation:** one command deploys, installs, attacks and checks the alerts in less than 25 minutes. Another one deletes everything.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph SOC["SOC site, VPC 10.1.0.0/16"]
+        SH["shuffle<br/>10.1.2.20"]
+        W["wazuh<br/>10.1.2.10"]
+        FS["fw-soc"]
+    end
+    subgraph VIC["Victim site, VPC 10.2.0.0/16"]
+        FV["fw-victim"]
+        V["victim<br/>10.2.2.10"]
+        A["attacker"]
+    end
+    A -->|attacks| V
+    V -->|agent events| FV
+    FV ==>|IPsec tunnel| FS
+    FS --> W
+    W -->|"alerts, level 7 or higher"| SH
+```
 
 | Site | Machine | Role |
 | --- | --- | --- |
@@ -17,9 +45,41 @@ The full report, with the architecture diagram, the test results and the screens
 | Victim | victim (10.2.2.10) | Monitored machine |
 | Victim | attacker | Source of the attacks |
 
-Terraform creates 53 resources. The files in the `scripts` folder then configure the machines over SSH.
+## Attack scenarios and results
 
-In the report screenshots, some names are in French: `victime` is `victim`, and `attacker-ia` is `attacker`.
+| Scenario | MITRE ATT&CK | Wazuh rule | Result |
+| --- | --- | --- | --- |
+| SQL injection | T1190 | 31103 | Detected |
+| Web page discovery | T1595.002 | 31151 | Detected |
+| SSH brute force | T1110 | 5712 | Detected, attacker blocked for 5 minutes |
+| Change to a monitored file | T1565.001 | 550 | Detected |
+| New account | T1136 | 5902 | Detected |
+| Port and service scan | T1046 | None | Missed: it needs a network sensor |
+
+The file change and the new account are run from an administration session on the victim. They simulate an intruder who is already inside.
+
+### Wazuh alerts
+
+![Wazuh alerts raised by the attack scenarios](docs/images/wazuh-alerts.png)
+
+### Shuffle runs
+
+![Shuffle runs started by the Wazuh alerts](docs/images/shuffle-runs.png)
+
+### Wazuh agent
+
+![The monitored machine is active in Wazuh](docs/images/wazuh-agent.png)
+
+The screenshots come from the first version of the lab, where some names are in French: `victime` is `victim`.
+
+## Repository structure
+
+```text
+├── lab.sh        one entry point for every command
+├── terraform/    network, machines and security groups
+├── scripts/      firewalls, Wazuh, agent, Shuffle, attacks and checks
+└── docs/         report and screenshots
+```
 
 ## Before you start
 
@@ -35,9 +95,9 @@ An AWS account limited to the free plan may refuse the `t2.medium` machines. The
 
 ## Run the project
 
-In a terminal opened in this folder:
-
 ```
+git clone https://github.com/missaouiomar/aws-cloud-soc-lab.git
+cd aws-cloud-soc-lab
 bash lab.sh check
 bash lab.sh all
 ```
@@ -124,3 +184,14 @@ If the account has no size limit, `WAZUH_TYPE=t2.large WAZUH_DISK=50` makes Wazu
 - The SSH key, the tunnel key and the passwords are created during the installation. None of them is in this folder.
 - The attacks only target the lab's `victim` machine.
 - Afterwards, the `terraform` folder contains the state of the lab: do not publish it.
+
+## Possible improvements
+
+- **Detect port scans:** add a network sensor such as Suricata, or route the attacker's traffic through `fw-victim`. Today both machines are in the same VPC, so the traffic goes directly to the victim.
+- **Act from Shuffle:** the workflow only displays alerts. It could send a notification, open a ticket or look up the reputation of an address.
+- **Reduce the noise:** 103 of the 110 alerts of level 7 or higher came from the CIS configuration assessment. Harden the victim, or tune these rules.
+- **Fix the tunnel for large packets:** fragmented packets do not pass. The Wazuh agent is not affected. A capture on both firewalls would help find the cause.
+- **Enable vulnerability detection:** it is off because of the small Wazuh disk. `WAZUH_DISK=50` turns it on, if the AWS account accepts this size.
+- **Protect the Terraform state:** store it in an encrypted S3 bucket with locking, instead of a local file.
+- **Replace the self-signed certificate** of the Wazuh dashboard.
+- **Add continuous integration:** run `terraform validate`, `tflint` and `shellcheck` on every change.

@@ -111,7 +111,7 @@ check_state_account() {
   # Read from the address (ARN) of the lab's VPC: the state also holds the account of Amazon, which owns the system image.
   old="$(grep -oE 'arn:aws[a-z-]*:ec2:[a-z0-9-]+:[0-9]{12}:vpc/' "$TF_DIR/terraform.tfstate" 2>/dev/null | grep -oE '[0-9]{12}' | sed -n 1p || true)"
   if [ -n "$old" ] && [ "$old" != "$account" ]; then
-    fail "this folder describes a lab created in account ...${old: -4}, not in ...${account: -4}. Start again from a fresh copy of the zip."
+    fail "this folder describes a lab created in account ...${old: -4}, not in ...${account: -4}. Start again from a fresh copy of this folder."
   fi
 }
 
